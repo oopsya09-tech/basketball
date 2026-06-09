@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Space Dunk 3D - 스페이스 덩크 3D</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@300;500;700&display=swap" rel="stylesheet">
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background-color: #05070c;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-orbitron {
+      font-family: 'Orbitron', sans-serif;
+    }
+    /* 스크롤 제거 */
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    /* 가상 조이스틱 버튼 효과 */
+    .ctrl-btn {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(249, 115, 22, 0.3);
+      backdrop-filter: blur(4px);
+    }
+    .ctrl-btn:active {
+      background: rgba(249, 115, 22, 0.3);
+      border-color: #f97316;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen text-white select-none">
+
+  <!-- 메인 컨테이너 (모바일/태블릿 가로세로 비율 최적화) -->
+  <div class="relative w-full max-w-lg h-screen max-h-[900px] flex flex-col justify-between p-4 bg-[#080d1a] md:rounded-3xl md:shadow-2xl md:border md:border-slate-800/80 overflow-hidden">
+    
+    <!-- 1. 헤더 영역 (스코어, 최고점, 콤보) -->
+    <header id="game-header" class="flex justify-between items-center w-full z-10 py-2">
+      <!-- 스코어 보드 -->
+      <div class="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-orange-500/30 flex items-center gap-3">
+        <div>
+          <p class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">SCORE</p>
+          <p id="score-val" class="text-xl font-black font-orbitron text-orange-500">0</p>
+        </div>
+        <div class="h-6 w-[1px] bg-slate-700"></div>
+        <div>
+          <p class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">COMBO</p>
+          <p id="combo-val" class="text-xl font-black font-orbitron text-yellow-400">0</p>
+        </div>
+      </div>
+
+      <!-- 타이틀 & 타이머 -->
+      <div class="text-center">
+        <h1 class="text-base font-black font-orbitron tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-yellow-300">SPACE DUNK 3D</h1>
+        <div id="timer-container" class="hidden mt-1 bg-red-950/40 px-2.5 py-0.5 rounded-full border border-red-500/30">
+          <span class="text-[11px] text-red-400 font-bold">TIME: <span id="time-val" class="font-orbitron">30</span>s</span>
+        </div>
+      </div>
+
+      <!-- 최고 점수 -->
+      <div class="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-yellow-500/20 text-right">
+        <p class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">BEST</p>
+        <p id="best-val" class="text-xl font-black font-orbitron text-yellow-400">0</p>
+      </div>
+    </header>
+
+    <!-- 2. 3D 게임 뷰포트 영역 -->
+    <div id="canvas-container" class="relative flex-grow w-full my-2 bg-black rounded-2xl overflow-hidden border border-slate-800 shadow-inner">
+      <!-- Three.js가 렌더링될 영역 -->
+      <div id="threejs-canvas-holder" class="w-full h-full"></div>
+      
+      <!-- 3D 뷰 마우스 회전 드래그 안내 가이드 -->
+      <div id="view-guide" class="absolute top-4 left-4 bg-slate-950/70 border border-slate-800 px-3 py-1.5 rounded-lg text-[10px] text-slate-300 pointer-events-none flex items-center gap-1.5">
+        <span>🔄 화면을 드래그하여 카메라 앵글 회전</span>
+      </div>
+
+      <!-- 슛 궤적 안내선 가이드 -->
+      <div id="aim-guide" class="absolute bottom-4 left-4 text-slate-400 text-xs flex flex-col gap-1 opacity-70 pointer-events-none bg-slate-950/50 p-2 rounded-lg">
+        <div class="flex items-center gap-1 font-bold text-orange-400 text-[11px]">
+          <span>🎯 조준 조작:</span>
+        </div>
+        <span class="text-[10px]">- 키보드: 좌우/상하 방향키 (← → ↑ ↓)</span>
+        <span class="text-[10px]">- 모바일: 하단 조이스틱 패드</span>
+      </div>
+    </div>
+
+    <!-- 3. 컨트롤러 영역 -->
+    <footer class="w-full z-10 py-1 flex flex-col items-center gap-2">
+      <!-- 방향 조절 패널 (3D 구현으로 추가된 조이스틱) -->
+      <div class="w-full grid grid-cols-12 gap-2 items-center">
+        <!-- 좌우 각도 조절 버튼군 -->
+        <div class="col-span-4 flex justify-between gap-1">
+          <button id="aim-left" class="ctrl-btn w-1/2 py-2.5 rounded-lg text-slate-300 font-bold hover:text-white transition-all text-xs">◀ 좌</button>
+          <button id="aim-right" class="ctrl-btn w-1/2 py-2.5 rounded-lg text-slate-300 font-bold hover:text-white transition-all text-xs">우 ▶</button>
+        </div>
+        
+        <!-- 중앙 정보 (현재 조준 상태 각도 표시) -->
+        <div class="col-span-4 text-center bg-slate-950/60 py-1 rounded-lg border border-slate-800 text-[10px] text-slate-400">
+          <div class="font-bold text-slate-300">AIMING</div>
+          <div>좌우: <span id="angle-yaw" class="font-orbitron font-bold text-orange-400">0°</span> / 상하: <span id="angle-pitch" class="font-orbitron font-bold text-yellow-400">45°</span></div>
+        </div>
+
+        <!-- 상하 고도 조절 버튼군 -->
+        <div class="col-span-4 flex justify-between gap-1">
+          <button id="aim-down" class="ctrl-btn w-1/2 py-2.5 rounded-lg text-slate-300 font-bold hover:text-white transition-all text-xs">▼ 낮추기</button>
+          <button id="aim-up" class="ctrl-btn w-1/2 py-2.5 rounded-lg text-slate-300 font-bold hover:text-white transition-all text-xs">높이기 ▲</button>
+        </div>
+      </div>
+
+      <!-- 파워 게이지 바 UI -->
+      <div class="w-full bg-slate-950 rounded-full h-4 p-[2px] border border-slate-800 relative overflow-hidden">
+        <div id="power-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-yellow-500 via-orange-500 to-red-500 transition-all duration-75"></div>
+        <div class="absolute inset-0 flex justify-between items-center px-4 text-[9px] font-bold text-slate-500 pointer-events-none uppercase">
+          <span>Min Power</span>
+          <span>Max Power</span>
+        </div>
+      </div>
+
+      <!-- 하단 조작 버튼 (모바일 터치 패드 겸용) -->
+      <button id="touch-shoot-btn" class="w-full py-3.5 bg-gradient-to-r from-orange-600 to-orange-500 hover:from-orange-500 hover:to-orange-400 active:scale-[0.98] transition-all rounded-xl shadow-lg shadow-orange-900/30 flex flex-col items-center justify-center border border-orange-400/30">
+        <span class="text-sm font-bold tracking-wider text-orange-100">SHOOT CONTROLLER</span>
+        <span class="text-[9px] text-orange-200/70 mt-0.5">클릭 또는 스페이스바를 누른 뒤, 원하는 파워일 때 때세요!</span>
+      </button>
+    </footer>
+
+    <!-- ========================================== -->
+    <!-- 오버레이 1: 메인 로비 화면 -->
+    <!-- ========================================== -->
+    <div id="lobby-screen" class="absolute inset-0 bg-slate-950/95 z-20 flex flex-col items-center justify-between p-8 text-center transition-all duration-300">
+      <div class="my-auto flex flex-col items-center">
+        <!-- 농구공 엠블럼 효과 -->
+        <div class="relative w-28 h-28 mb-6 flex items-center justify-center bg-orange-600/10 rounded-full border-4 border-orange-500 animate-pulse">
+          <span class="text-5xl">🏀</span>
+          <div class="absolute inset-0 rounded-full border border-dashed border-yellow-400 animate-spin" style="animation-duration: 10s"></div>
+        </div>
+
+        <h2 class="text-3xl font-black font-orbitron tracking-widest text-transparent bg-clip-text bg-gradient-to-b from-white via-orange-400 to-orange-600 leading-none">
+          SPACE DUNK 3D
+        </h2>
+        <p class="text-slate-400 text-xs mt-3 max-w-xs leading-relaxed">
+          3D 공간 속에서 방향과 각도, 파워를 정밀 조절하여 골인에 도전하세요! 방향키 및 마우스 드래그를 이용해 입체적인 코트 시야를 누릴 수 있습니다.
+        </p>
+
+        <!-- 스코어 기록 요약 -->
+        <div class="mt-6 bg-slate-900/80 border border-slate-800 rounded-2xl px-6 py-3 w-64">
+          <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">PERSONAL BEST</p>
+          <p id="lobby-best-score" class="text-2xl font-black font-orbitron text-yellow-400 mt-0.5">0</p>
+        </div>
+      </div>
+
+      <div class="w-full flex flex-col gap-2">
+        <button id="start-btn" class="w-full py-4 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 active:scale-[0.98] transition-all rounded-xl font-bold text-base shadow-lg shadow-orange-500/20 text-slate-950 uppercase tracking-widest">
+          START DUNK
+        </button>
+        <p class="text-[9px] text-slate-500">PC: SPACE 키 차징 / 방향키 좌우상하(조준) / 마우스 드래그(시점)</p>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 오버레이 2: 게임 오버 화면 -->
+    <!-- ========================================== -->
+    <div id="gameover-screen" class="absolute inset-0 bg-slate-950/95 z-20 flex flex-col items-center justify-between p-8 text-center hidden transition-all duration-300">
+      <div class="my-auto flex flex-col items-center">
+        <div class="w-16 h-16 bg-red-500/10 rounded-full border-2 border-red-500 flex items-center justify-center mb-6">
+          <span class="text-3xl">⏱️</span>
+        </div>
+
+        <h2 class="text-2xl font-black font-orbitron text-red-500 tracking-wider">GAME OVER</h2>
+        <p class="text-slate-400 text-xs mt-2">시간이 모두 종료되었습니다!</p>
+
+        <!-- 결과 보드 -->
+        <div class="mt-6 grid grid-cols-2 gap-4 w-72">
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+            <p class="text-[9px] text-slate-400 font-bold uppercase tracking-widest">FINAL SCORE</p>
+            <p id="over-score" class="text-2xl font-black font-orbitron text-orange-500 mt-0.5">0</p>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+            <p class="text-[9px] text-slate-400 font-bold uppercase tracking-widest">MAX COMBO</p>
+            <p id="over-combo" class="text-2xl font-black font-orbitron text-yellow-400 mt-0.5">0</p>
+          </div>
+        </div>
+
+        <!-- 신기록 달성 축하 메시지 -->
+        <div id="new-record-banner" class="hidden mt-6 bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-4 py-2 text-yellow-400 text-xs font-bold animate-pulse">
+          🎉 축하합니다! 개인 최고 기록 달성! 🎉
+        </div>
+      </div>
+
+      <div class="w-full flex flex-col gap-2">
+        <button id="retry-btn" class="w-full py-4 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 active:scale-[0.98] transition-all rounded-xl font-bold text-base text-slate-950 uppercase tracking-widest">
+          PLAY AGAIN
+        </button>
+        <button id="lobby-btn" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl font-bold text-xs text-slate-300 transition-all">
+          MAIN LOBBY
+        </button>
+      </div>
+    </div>
+
+    <!-- 알림 메시지 박스 -->
+    <div id="msg-alert" class="absolute top-1/3 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none transition-all duration-300 scale-0 opacity-0 text-center">
+      <div id="msg-text" class="text-3xl font-black font-orbitron drop-shadow-[0_4px_12px_rgba(249,115,22,0.6)]">SWISH!</div>
+      <div id="msg-subtext" class="text-xs font-bold text-yellow-300 mt-1">+100</div>
+    </div>
+
+  </div>
+
+  <script>
+    // --- 1. 전역 설정 및 초기화 ---
+    const holder = document.getElementById('threejs-canvas-holder');
+    
+    // 로컬 스토리지 최고점수 설정
+    let highScore = parseInt(localStorage.getItem('space_dunk_3d_highscore')) || 0;
+    document.getElementById('best-val').textContent = highScore;
+    document.getElementById('lobby-best-score').textContent = highScore;
+
+    // 게임 상태 변수들
+    let score = 0;
+    let combo = 0;
+    let maxCombo = 0;
+    let timeLeft = 30;
+    let gameState = 'lobby'; // 'lobby', 'playing', 'gameover'
+    let timerInterval = null;
+
+    // 조작 변수 (파워 차징)
+    let isCharging = false;
+    let chargePower = 0;
+    let chargeDirection = 1;
+    const CHARGE_SPEED = 2.0;
+    const MAX_POWER = 100;
+
+    // 슛 방향 조절 사양 (Yaw: 좌우 각도, Pitch: 상하 고도 각도)
+    let aimYaw = 0;        // 0도 (정면 타겟)
+    let aimPitch = 45;     // 기본 발사 앙각 45도
+    const MIN_YAW = -25;
+    const MAX_YAW = 25;
+    const MIN_PITCH = 20;
+    const MAX_PITCH = 75;
+
+    // 3D 핵심 오브젝트 관리 데이터
+    let scene, camera, renderer;
+    let basketball, courtPlane, backboardMesh, rimMesh, netMesh;
+    let aimGuideLine; // 3D 조준 궤적선
+
+    // 입자 파티클 풀
+    let sparks = [];
+
+    // 농구공 물리 데이터 (3D 공간 연산)
+    const ballPhysics = {
+      x: 0, y: 1.2, z: 8,       // 3D 위치
+      vx: 0, vy: 0, vz: 0,      // 3D 속도
+      radius: 0.28,             // Three.js 단위 크기
+      isFired: false,
+      gravity: -0.012,          // 매 프레임당 가해지는 중력 가속도
+      bounce: 0.52,             // 림/백보드 바운스 계수
+      airResistance: 0.995,     // 공기 마찰 저항
+      rotX: 0, rotY: 0, rotZ: 0 // 회전 정보
+    };
+
+    // 고정된 골대의 3D 좌표 스펙
+    const hoopPhysics = {
+      x: 0,
+      y: 4.2,                  // 지상으로부터의 림 높이
+      z: -7.5,                 // 코트 뒤쪽 깊이
+      rimRadius: 0.42,         // 실물 비례 적용 림 지름
+      backboardZ: -8.1,        // 백보드 Z축 위치
+      backboardY: 4.8,
+      backboardWidth: 2.2,
+      backboardHeight: 1.5,
+      hasScored: false,
+      hasTouchedRim: false
+    };
+
+    // 카메라 유저 드래그 앵글 제어
+    let cameraTheta = 0; // 카메라 좌우 회전각
+    let cameraPhi = 0.2; // 카메라 상하 높이각
+    let isDragging = false;
+    let previousMousePosition = { x: 0, y: 0 };
+
+    // --- 2. Three.js 3D 씬 구축 ---
+    function initThree() {
+      const width = holder.clientWidth;
+      const height = holder.clientHeight;
+
+      // [A] Scene생성
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060914);
+      scene.fog = new THREE.FogExp2(0x060914, 0.04);
+
+      // [B] Camera생성
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+      updateCameraPosition();
+
+      // [C] Renderer생성
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = true;
+      holder.appendChild(renderer.domElement);
+
+      // [D] 조명(Lights) 추가
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.25);
+      scene.add(ambientLight);
+
+      const mainLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      mainLight.position.set(5, 10, 5);
+      mainLight.castShadow = true;
+      scene.add(mainLight);
+
+      // 네온 스타일 포인터 라이트 (림 주변 강조)
+      const rimLight = new THREE.PointLight(0xf97316, 2, 8);
+      rimLight.position.set(hoopPhysics.x, hoopPhysics.y + 0.5, hoopPhysics.z);
+      scene.add(rimLight);
+
+      // --- [E] 절차적 텍스처(Procedural Textures) 제작 ---
+      // 1. 농구공 절차적 가죽 질감 생성
+      const ballCanvas = document.createElement('canvas');
+      ballCanvas.width = 256;
+      ballCanvas.height = 128;
+      const bCtx = ballCanvas.getContext('2d');
+      bCtx.fillStyle = '#ea580c';
+      bCtx.fillRect(0, 0, 256, 128);
+      // 검정색 실선
+      bCtx.strokeStyle = '#000000';
+      bCtx.lineWidth = 4;
+      bCtx.strokeRect(0, 0, 256, 128);
+      // 가로 라인
+      bCtx.beginPath();
+      bCtx.moveTo(0, 64); bCtx.lineTo(256, 64);
+      bCtx.stroke();
+      // 세로 곡선
+      bCtx.beginPath();
+      bCtx.moveTo(64, 0); bCtx.bezierCurveTo(90, 40, 90, 88, 64, 128);
+      bCtx.moveTo(192, 0); bCtx.bezierCurveTo(166, 40, 166, 88, 192, 128);
+      bCtx.stroke();
+      const ballTexture = new THREE.CanvasTexture(ballCanvas);
+
+      // 2. 농구 코트 바닥 가이드라인 텍스처 생성
+      const courtCanvas = document.createElement('canvas');
+      courtCanvas.width = 512;
+      courtCanvas.height = 1024;
+      const cCtx = courtCanvas.getContext('2d');
+      cCtx.fillStyle = '#0b0f19';
+      cCtx.fillRect(0, 0, 512, 1024);
+      
+      // 네온 가이드라인 그리기
+      cCtx.strokeStyle = 'rgba(249, 115, 22, 0.35)';
+      cCtx.lineWidth = 8;
+      // 외곽선
+      cCtx.strokeRect(10, 10, 492, 1004);
+      // 제한 구역 (페인트 존)
+      cCtx.fillStyle = 'rgba(234, 88, 12, 0.05)';
+      cCtx.fillRect(156, 10, 200, 300);
+      cCtx.strokeRect(156, 10, 200, 300);
+      // 자유투 반원
+      cCtx.beginPath();
+      cCtx.arc(256, 310, 100, 0, Math.PI);
+      cCtx.stroke();
+      // 3점슛 라인 (하프 반원)
+      cCtx.beginPath();
+      cCtx.arc(256, 10, 320, 0, Math.PI);
+      cCtx.stroke();
+      const courtTexture = new THREE.CanvasTexture(courtCanvas);
+
+      // --- [F] 3D 오프젝트 메시 배치 ---
+      // 1. 바닥 코트 평면
+      const courtGeo = new THREE.PlaneGeometry(16, 32);
+      const courtMat = new THREE.MeshStandardMaterial({ 
+        map: courtTexture,
+        roughness: 0.3,
+        metalness: 0.1
+      });
+      courtPlane = new THREE.Mesh(courtGeo, courtMat);
+      courtPlane.rotation.x = -Math.PI / 2;
+      courtPlane.receiveShadow = true;
+      scene.add(courtPlane);
+
+      // 2. 3D 농구공 생성
+      const ballGeo = new THREE.SphereGeometry(ballPhysics.radius, 32, 32);
+      const ballMat = new THREE.MeshStandardMaterial({ 
+        map: ballTexture,
+        roughness: 0.5,
+        metalness: 0.05
+      });
+      basketball = new THREE.Mesh(ballGeo, ballMat);
+      basketball.castShadow = true;
+      scene.add(basketball);
+
+      // 3. 3D 백보드 세트
+      const backboardGeo = new THREE.BoxGeometry(hoopPhysics.backboardWidth, hoopPhysics.backboardHeight, 0.08);
+      const backboardMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        transparent: true,
+        opacity: 0.85,
+        roughness: 0.1,
+        metalness: 0.9,
+        emissive: 0x1e293b
+      });
+      backboardMesh = new THREE.Mesh(backboardGeo, backboardMat);
+      backboardMesh.position.set(0, hoopPhysics.backboardY, hoopPhysics.backboardZ);
+      scene.add(backboardMesh);
+
+      // 백보드 안쪽 주황 테두리 데칼
+      const innerBackboardGeo = new THREE.BoxGeometry(0.8, 0.6, 0.09);
+      const innerBackboardMat = new THREE.MeshBasicMaterial({ color: 0xf97316, wireframe: true });
+      const innerBackboard = new THREE.Mesh(innerBackboardGeo, innerBackboardMat);
+      innerBackboard.position.set(0, hoopPhysics.backboardY - 0.3, hoopPhysics.backboardZ);
+      scene.add(innerBackboard);
+
+      // 4. 주황색 림 (골 링)
+      const rimGeo = new THREE.TorusGeometry(hoopPhysics.rimRadius, 0.025, 16, 100);
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        roughness: 0.2,
+        emissive: 0xf97316,
+        emissiveIntensity: 0.8
+      });
+      rimMesh = new THREE.Mesh(rimGeo, rimMat);
+      rimMesh.position.set(hoopPhysics.x, hoopPhysics.y, hoopPhysics.z + hoopPhysics.rimRadius);
+      rimMesh.rotation.x = Math.PI / 2; // 평평하게 눕힘
+      scene.add(rimMesh);
+
+      // 5. 농구 네트 그물망 (실린더 와이어프레임 구조로 심플/네온 표현)
+      const netGeo = new THREE.CylinderGeometry(hoopPhysics.rimRadius, hoopPhysics.rimRadius * 0.7, 0.7, 16, 4, true);
+      const netMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.45
+      });
+      netMesh = new THREE.Mesh(netGeo, netMat);
+      netMesh.position.set(hoopPhysics.x, hoopPhysics.y - 0.35, hoopPhysics.z + hoopPhysics.rimRadius);
+      scene.add(netMesh);
+
+      // 6. 골대 뒷받침 메인 지지대 기둥
+      const postGeo = new THREE.CylinderGeometry(0.1, 0.1, 6);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+      const postMesh = new THREE.Mesh(postGeo, postMat);
+      postMesh.position.set(0, 3, hoopPhysics.backboardZ - 0.3);
+      scene.add(postMesh);
+
+      // 지지용 가로축 연결봉
+      const armGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.5);
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
+      const armMesh = new THREE.Mesh(armGeo, armMat);
+      armMesh.position.set(0, hoopPhysics.backboardY - 0.3, hoopPhysics.backboardZ - 0.25);
+      armMesh.rotation.x = Math.PI / 2;
+      scene.add(armMesh);
+
+      // 7. 3D 실시간 궤적 가이드 라인 (Aim Guide Line)
+      const maxGuidePoints = 40;
+      const guidePositions = new Float32Array(maxGuidePoints * 3);
+      const guideGeo = new THREE.BufferGeometry();
+      guideGeo.setAttribute('position', new THREE.BufferAttribute(guidePositions, 3));
+      const guideMat = new THREE.LineDashedMaterial({
+        color: 0xf97316,
+        dashSize: 0.2,
+        gapSize: 0.15
+      });
+      aimGuideLine = new THREE.Line(guideGeo, guideMat);
+      scene.add(aimGuideLine);
+
+      resetBall();
+    }
+
+    // --- 3. 카메라 포지션 연산 (유저 드래그 감지 적용) ---
+    function updateCameraPosition() {
+      // 구면좌표계 변환을 적용한 스무스한 카메라 회전 제어
+      const radius = 10;
+      const x = radius * Math.sin(cameraTheta) * Math.cos(cameraPhi);
+      const z = radius * Math.cos(cameraTheta) * Math.cos(cameraPhi);
+      const y = radius * Math.sin(cameraPhi) + 2;
+
+      camera.position.set(x, y, z);
+      camera.lookAt(new THREE.Vector3(0, 2.0, -1)); // 조준점 시각화 높이 정렬
+    }
+
+    // 윈도우 크기 변동 대응
+    window.addEventListener('resize', () => {
+      if (!renderer) return;
+      const width = holder.clientWidth;
+      const height = holder.clientHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    });
+
+    // --- 4. 3D 실시간 조준선 궤적 연산 ---
+    function update3DGuideLine() {
+      if (ballPhysics.isFired) {
+        aimGuideLine.visible = false;
+        return;
+      }
+
+      aimGuideLine.visible = true;
+
+      const positions = aimGuideLine.geometry.attributes.position.array;
+      let tempX = ballPhysics.x;
+      let tempY = ballPhysics.y;
+      let tempZ = ballPhysics.z;
+
+      // 물리 공식에 맞춰 발사 궤적을 3차원으로 미리 시뮬레이션
+      const radYaw = (aimYaw * Math.PI) / 180;
+      const radPitch = (aimPitch * Math.PI) / 180;
+      const powerScalar = 0.12 + (chargePower / 100) * 0.18; // 3D 월드 크기에 맞는 세기 스케일링
+
+      let tempVx = -Math.sin(radYaw) * Math.cos(radPitch) * powerScalar;
+      let tempVy = Math.sin(radPitch) * powerScalar;
+      let tempVz = -Math.cos(radYaw) * Math.cos(radPitch) * powerScalar;
+
+      for (let i = 0; i < 40; i++) {
+        positions[i * 3] = tempX;
+        positions[i * 3 + 1] = tempY;
+        positions[i * 3 + 2] = tempZ;
+
+        // 중력 및 속도 저항 연산
+        tempVy += ballPhysics.gravity;
+        tempVx *= ballPhysics.airResistance;
+        tempVy *= ballPhysics.airResistance;
+        tempVz *= ballPhysics.airResistance;
+
+        tempX += tempVx;
+        tempY += tempVy;
+        tempZ += tempVz;
+      }
+      aimGuideLine.geometry.attributes.position.needsUpdate = true;
+      aimGuideLine.computeLineDistances(); // 점선 갱신 필수
+    }
+
+    // --- 5. 3D 바운스 및 포물선 물리 로직 ---
+    function updateBallPhysics() {
+      if (!ballPhysics.isFired) return;
+
+      // 1. 속도 누적 및 좌표 적용
+      ballPhysics.vy += ballPhysics.gravity;
+      ballPhysics.vx *= ballPhysics.airResistance;
+      ballPhysics.vy *= ballPhysics.airResistance;
+      ballPhysics.vz *= ballPhysics.airResistance;
+
+      ballPhysics.x += ballPhysics.vx;
+      ballPhysics.y += ballPhysics.vy;
+      ballPhysics.z += ballPhysics.vz;
+
+      // 농구공의 실시간 자전 연산
+      basketball.rotation.x += ballPhysics.rotX;
+      basketball.rotation.y += ballPhysics.rotY;
+      basketball.rotation.z += ballPhysics.rotZ;
+
+      // 2. 3D 백보드 충돌 판정
+      // 백보드 두께 및 가로/세로 영역 면적 체크
+      const bLeft = -hoopPhysics.backboardWidth / 2;
+      const bRight = hoopPhysics.backboardWidth / 2;
+      const bBottom = hoopPhysics.backboardY - hoopPhysics.backboardHeight / 2;
+      const bTop = hoopPhysics.backboardY + hoopPhysics.backboardHeight / 2;
+
+      // Z축 깊이 비교 (백보드 전방 통과 감지)
+      if (
+        Math.abs(ballPhysics.z - hoopPhysics.backboardZ) < (ballPhysics.radius + 0.05) &&
+        ballPhysics.x >= bLeft && ballPhysics.x <= bRight &&
+        ballPhysics.y >= bBottom && ballPhysics.y <= bTop
+      ) {
+        // Z축 바운스 반사 및 역회전 부여
+        ballPhysics.z = hoopPhysics.backboardZ + ballPhysics.radius + 0.01;
+        ballPhysics.vz = -ballPhysics.vz * ballPhysics.bounce;
+        ballPhysics.rotX = -ballPhysics.rotX * 0.5;
+        createBounceSparks(ballPhysics.x, ballPhysics.y, ballPhysics.z);
+      }
+
+      // 3. 3D 원형 림(Rim) 충돌 정밀 연산
+      // 공 중심과 림 가로 평면 중심과의 거리 비교
+      const rimCenterX = hoopPhysics.x;
+      const rimCenterY = hoopPhysics.y;
+      const rimCenterZ = hoopPhysics.z + hoopPhysics.rimRadius;
+
+      // 수평 평면 상에서의 2D 거리
+      const dx = ballPhysics.x - rimCenterX;
+      const dz = ballPhysics.z - rimCenterZ;
+      const horizontalDist = Math.hypot(dx, dz);
+
+      // Y축 높이가 림 테두리 스펙트럼과 근접할 시 원통 충돌 처리
+      if (Math.abs(ballPhysics.y - rimCenterY) < ballPhysics.radius) {
+        // 완벽히 림의 지름(링 고리 반경) 부근을 스쳤을 때
+        const diff = Math.abs(horizontalDist - hoopPhysics.rimRadius);
+        if (diff < ballPhysics.radius) {
+          hoopPhysics.hasTouchedRim = true;
+          // 반발각 계산
+          const angle = Math.atan2(dz, dx);
+          // 3차원 바운싱 벡터 변경
+          const horizSpeed = Math.hypot(ballPhysics.vx, ballPhysics.vz);
+          ballPhysics.vx = Math.cos(angle) * horizSpeed * ballPhysics.bounce;
+          ballPhysics.vz = Math.sin(angle) * horizSpeed * ballPhysics.bounce;
+          // Y축 반등
+          ballPhysics.vy = Math.abs(ballPhysics.vy) * ballPhysics.bounce;
+          
+          createBounceSparks(ballPhysics.x, ballPhysics.y, ballPhysics.z);
+        }
+      }
+
+      // 4. 골인 검사 (림 내부로 위에서 아래로 정밀 통과 시)
+      if (!hoopPhysics.hasScored && ballPhysics.vy < 0) {
+        if (horizontalDist < (hoopPhysics.rimRadius - 0.05)) { // 림 경계 내부 안쪽
+          if (ballPhysics.y >= rimCenterY - 0.1 && ballPhysics.y <= rimCenterY + 0.15) {
+            triggerScore();
+          }
+        }
+      }
+
+      // 5. 바닥 코트 충돌 판정 및 실패 처리
+      if (ballPhysics.y < ballPhysics.radius) {
+        if (!hoopPhysics.hasScored) {
+          combo = 0;
+          document.getElementById('combo-val').textContent = combo;
+        }
+        resetBall();
+      }
+
+      // 공 위치를 3D 메쉬에 즉각 주입
+      basketball.position.set(ballPhysics.x, ballPhysics.y, ballPhysics.z);
+    }
+
+    // --- 6. 3D 불꽃 이펙트 (Sparks) 구현 ---
+    function createBounceSparks(x, y, z) {
+      for (let i = 0; i < 15; i++) {
+        const pGeo = new THREE.SphereGeometry(0.04, 8, 8);
+        const pMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        const spark = new THREE.Mesh(pGeo, pMat);
+        spark.position.set(x, y, z);
+        scene.add(spark);
+
+        sparks.push({
+          mesh: spark,
+          vx: (Math.random() - 0.5) * 0.15,
+          vy: (Math.random() - 0.2) * 0.15,
+          vz: (Math.random() - 0.5) * 0.15,
+          life: 1.0,
+          decay: Math.random() * 0.03 + 0.03
+        });
+      }
+    }
+
+    function createGoalSparks() {
+      // 축하 네온 스파크 분출
+      for (let i = 0; i < 40; i++) {
+        const pGeo = new THREE.SphereGeometry(0.05, 8, 8);
+        const color = i % 2 === 0 ? 0xf97316 : 0xfacc15;
+        const pMat = new THREE.MeshBasicMaterial({ color: color });
+        const spark = new THREE.Mesh(pGeo, pMat);
+        
+        const rZ = hoopPhysics.z + hoopPhysics.rimRadius;
+        spark.position.set(hoopPhysics.x + (Math.random() - 0.5) * 0.5, hoopPhysics.y, rZ + (Math.random() - 0.5) * 0.5);
+        scene.add(spark);
+
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 0.12 + 0.05;
+
+        sparks.push({
+          mesh: spark,
+          vx: Math.cos(angle) * speed,
+          vy: Math.random() * 0.15 + 0.05,
+          vz: Math.sin(angle) * speed,
+          life: 1.0,
+          decay: Math.random() * 0.02 + 0.015
+        });
+      }
+    }
+
+    function updateSparks() {
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.mesh.position.x += s.vx;
+        s.mesh.position.y += s.vy;
+        s.mesh.position.z += s.vz;
+        s.life -= s.decay;
+
+        // 서서히 작아지는 연출
+        s.mesh.scale.set(s.life, s.life, s.life);
+
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          s.mesh.geometry.dispose();
+          s.mesh.material.dispose();
+          sparks.splice(i, 1);
+        }
+      }
+    }
+
+    // --- 7. 유저 슈팅 앤 고 물리 제어 ---
+    function resetBall() {
+      ballPhysics.x = 0;
+      ballPhysics.y = 1.2;
+      ballPhysics.z = 8;
+      ballPhysics.vx = 0;
+      ballPhysics.vy = 0;
+      ballPhysics.vz = 0;
+      ballPhysics.isFired = false;
+      basketball.position.set(ballPhysics.x, ballPhysics.y, ballPhysics.z);
+
+      hoopPhysics.hasScored = false;
+      hoopPhysics.hasTouchedRim = false;
+      document.getElementById('aim-guide').classList.remove('opacity-10');
+    }
+
+    function triggerScore() {
+      hoopPhysics.hasScored = true;
+      combo++;
+      if (combo > maxCombo) maxCombo = combo;
+
+      let addedScore = 1;
+      let scoreText = "+1 SCORE";
+
+      if (!hoopPhysics.hasTouchedRim) {
+        addedScore = 2;
+        scoreText = "CLEAN SHOT! +2";
+        showAlertMessage("PERFECT!", scoreText);
+        // 네트 물리 흔들림 시뮬레이션 연출 (카메라 살짝 진동 효과 가능)
+      } else {
+        showAlertMessage("SWISH!", "+1 Score");
+      }
+
+      if (combo >= 3) {
+        addedScore += 1;
+        showAlertMessage(`${combo} COMBO!`, "🔥 HOT STREAK 🔥");
+      }
+
+      score += addedScore;
+      document.getElementById('score-val').textContent = score;
+      document.getElementById('combo-val').textContent = combo;
+
+      createGoalSparks();
+    }
+
+    function startCharging() {
+      if (gameState !== 'playing' || ballPhysics.isFired) return;
+      isCharging = true;
+      chargePower = 0;
+      chargeDirection = 1;
+      document.getElementById('aim-guide').classList.add('opacity-10');
+    }
+
+    function updateCharging() {
+      if (!isCharging) return;
+      chargePower += CHARGE_SPEED * chargeDirection;
+      
+      if (chargePower >= MAX_POWER) {
+        chargePower = MAX_POWER;
+        chargeDirection = -1;
+      } else if (chargePower <= 0) {
+        chargePower = 0;
+        chargeDirection = 1;
+      }
+      
+      document.getElementById('power-bar').style.width = chargePower + '%';
+    }
+
+    function fireBall() {
+      if (!isCharging) return;
+      isCharging = false;
+
+      const radYaw = (aimYaw * Math.PI) / 180;
+      const radPitch = (aimPitch * Math.PI) / 180;
+      const powerScalar = 0.12 + (chargePower / 100) * 0.18; // 세기 증폭 변환율
+
+      // 3D 삼각함수를 통한 가속 벡터 추출
+      ballPhysics.vx = -Math.sin(radYaw) * Math.cos(radPitch) * powerScalar;
+      ballPhysics.vy = Math.sin(radPitch) * powerScalar;
+      ballPhysics.vz = -Math.cos(radYaw) * Math.cos(radPitch) * powerScalar;
+
+      // 농구 가죽 무늬가 공중에서 실감나게 돌도록 초기 토크값 세팅
+      ballPhysics.rotX = (Math.random() - 0.5) * 0.2;
+      ballPhysics.rotY = (Math.random() - 0.5) * 0.2;
+      ballPhysics.rotZ = (Math.random() - 0.5) * 0.2;
+
+      ballPhysics.isFired = true;
+
+      setTimeout(() => {
+        if (!isCharging) document.getElementById('power-bar').style.width = '0%';
+      }, 150);
+    }
+
+    // 조준 각도 텍스트 갱신 데코레이터
+    function updateAimUI() {
+      document.getElementById('angle-yaw').textContent = aimYaw + '°';
+      document.getElementById('angle-pitch').textContent = aimPitch + '°';
+    }
+
+    // 알림창 팝업 출력
+    function showAlertMessage(text, sub) {
+      const alertBox = document.getElementById('msg-alert');
+      const textEl = document.getElementById('msg-text');
+      const subEl = document.getElementById('msg-subtext');
+
+      textEl.textContent = text;
+      subEl.textContent = sub;
+
+      if (combo >= 5) {
+        textEl.className = "text-5xl font-black font-orbitron text-red-500 drop-shadow-[0_0_15px_rgba(239,68,68,0.8)]";
+      } else if (combo >= 3) {
+        textEl.className = "text-4xl font-black font-orbitron text-yellow-400 drop-shadow-[0_0_12px_rgba(250,204,21,0.8)]";
+      } else {
+        textEl.className = "text-3xl font-black font-orbitron text-orange-500 drop-shadow-[0_0_8px_rgba(249,115,22,0.6)]";
+      }
+
+      alertBox.style.transform = 'translate(-50%, -50%) scale(1.1)';
+      alertBox.style.opacity = '1';
+
+      setTimeout(() => {
+        alertBox.style.transform = 'translate(-50%, -55%) scale(0.9)';
+        alertBox.style.opacity = '0';
+      }, 900);
+    }
+
+    // --- 8. 타이머 및 루프 흐름 조절 ---
+    function startTimer() {
+      timeLeft = 30;
+      document.getElementById('timer-container').classList.remove('hidden');
+      document.getElementById('time-val').textContent = timeLeft;
+
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        document.getElementById('time-val').textContent = timeLeft;
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+    }
+
+    function startGame() {
+      score = 0;
+      combo = 0;
+      maxCombo = 0;
+      document.getElementById('score-val').textContent = score;
+      document.getElementById('combo-val').textContent = combo;
+
+      gameState = 'playing';
+      document.getElementById('lobby-screen').classList.add('hidden');
+      document.getElementById('gameover-screen').classList.add('hidden');
+
+      // 카메라 디폴트 뒤쪽 앵글 복원
+      cameraTheta = 0;
+      cameraPhi = 0.2;
+      updateCameraPosition();
+
+      resetBall();
+      startTimer();
+    }
+
+    function endGame() {
+      gameState = 'gameover';
+      if (timerInterval) clearInterval(timerInterval);
+
+      let isNewRecord = false;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('space_dunk_3d_highscore', highScore);
+        document.getElementById('best-val').textContent = highScore;
+        document.getElementById('lobby-best-score').textContent = highScore;
+        isNewRecord = true;
+      }
+
+      document.getElementById('over-score').textContent = score;
+      document.getElementById('over-combo').textContent = maxCombo;
+
+      if (isNewRecord) {
+        document.getElementById('new-record-banner').classList.remove('hidden');
+      } else {
+        document.getElementById('new-record-banner').classList.add('hidden');
+      }
+
+      document.getElementById('gameover-screen').classList.remove('hidden');
+    }
+
+    // --- 9. 핵심 마이크로 애니메이션 렌더 프레임 루프 ---
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 차징 처리
+      updateCharging();
+
+      // 물리 업데이트
+      updateBallPhysics();
+
+      // 입자 애니메이션
+      updateSparks();
+
+      // 궤적 가이드라인 렌더
+      update3DGuideLine();
+
+      // 3D 렌더링 파이프 구동
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    // --- 10. 조작 이벤트 리스너 취합 ---
+
+    function handleShootPress(e) {
+      if (e.repeat) return;
+      if (gameState === 'playing' && !ballPhysics.isFired) {
+        startCharging();
+      }
+    }
+
+    function handleShootRelease() {
+      if (isCharging) {
+        fireBall();
+      }
+    }
+
+    // PC 키보드 핫키 (방향키 조준 + 스페이스바)
+    window.addEventListener('keydown', (e) => {
+      if (gameState !== 'playing') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleShootPress(e);
+      }
+      // 좌우 방향 조준 (Yaw)
+      if (e.code === 'ArrowLeft') {
+        aimYaw = Math.max(MIN_YAW, aimYaw - 2);
+        updateAimUI();
+      }
+      if (e.code === 'ArrowRight') {
+        aimYaw = Math.min(MAX_YAW, aimYaw + 2);
+        updateAimUI();
+      }
+      // 상하 발사 앙각 조절 (Pitch)
+      if (e.code === 'ArrowUp') {
+        aimPitch = Math.min(MAX_PITCH, aimPitch + 2);
+        updateAimUI();
+      }
+      if (e.code === 'ArrowDown') {
+        aimPitch = Math.max(MIN_PITCH, aimPitch - 2);
+        updateAimUI();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleShootRelease();
+      }
+    });
+
+    // 가상 조이스틱 버튼 이벤트 트리거
+    const btnL = document.getElementById('aim-left');
+    const btnR = document.getElementById('aim-right');
+    const btnU = document.getElementById('aim-up');
+    const btnD = document.getElementById('aim-down');
+
+    // 마우스 및 모바일 터치 병합 누적 조작 핸들링
+    let aimInterval = null;
+    function startAiming(action) {
+      if (gameState !== 'playing') return;
+      if (aimInterval) clearInterval(aimInterval);
+      aimInterval = setInterval(() => {
+        if (action === 'L') aimYaw = Math.max(MIN_YAW, aimYaw - 1);
+        if (action === 'R') aimYaw = Math.min(MAX_YAW, aimYaw + 1);
+        if (action === 'U') aimPitch = Math.min(MAX_PITCH, aimPitch + 1);
+        if (action === 'D') aimPitch = Math.max(MIN_PITCH, aimPitch - 1);
+        updateAimUI();
+      }, 40);
+    }
+    function stopAiming() {
+      if (aimInterval) {
+        clearInterval(aimInterval);
+        aimInterval = null;
+      }
+    }
+
+    btnL.addEventListener('mousedown', () => startAiming('L'));
+    btnR.addEventListener('mousedown', () => startAiming('R'));
+    btnU.addEventListener('mousedown', () => startAiming('U'));
+    btnD.addEventListener('mousedown', () => startAiming('D'));
+    window.addEventListener('mouseup', stopAiming);
+
+    btnL.addEventListener('touchstart', (e) => { e.preventDefault(); startAiming('L'); });
+    btnR.addEventListener('touchstart', (e) => { e.preventDefault(); startAiming('R'); });
+    btnU.addEventListener('touchstart', (e) => { e.preventDefault(); startAiming('U'); });
+    btnD.addEventListener('touchstart', (e) => { e.preventDefault(); startAiming('D'); });
+    window.addEventListener('touchend', stopAiming);
+
+    // 하단 슈팅 트리거 컨트롤러 반응
+    const touchBtn = document.getElementById('touch-shoot-btn');
+    touchBtn.addEventListener('mousedown', handleShootPress);
+    touchBtn.addEventListener('touchstart', (e) => { e.preventDefault(); handleShootPress(e); });
+
+    // --- 11. 화면 회전 (드래그 카메라고도 회전) 핸들러 ---
+    const viewport = document.getElementById('canvas-container');
+
+    function onPointerDown(e) {
+      isDragging = true;
+      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+      const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+      previousMousePosition = { x: clientX, y: clientY };
+    }
+
+    function onPointerMove(e) {
+      if (!isDragging) return;
+      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+      const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+
+      const deltaX = clientX - previousMousePosition.x;
+      const deltaY = clientY - previousMousePosition.y;
+
+      // 미세 감도 보정 후 회전값 반영
+      cameraTheta -= deltaX * 0.007;
+      cameraPhi = Math.max(0.05, Math.min(Math.PI / 2.5, cameraPhi + deltaY * 0.007));
+
+      previousMousePosition = { x: clientX, y: clientY };
+      updateCameraPosition();
+    }
+
+    function onPointerUp() {
+      isDragging = false;
+    }
+
+    viewport.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    viewport.addEventListener('touchstart', onPointerDown, { passive: true });
+    window.addEventListener('touchmove', onPointerMove, { passive: true });
+    window.addEventListener('touchend', onPointerUp);
+
+    // 기타 라우트 버튼 바인딩
+    document.getElementById('start-btn').addEventListener('click', startGame);
+    document.getElementById('retry-btn').addEventListener('click', startGame);
+    document.getElementById('lobby-btn').addEventListener('click', () => {
+      gameState = 'lobby';
+      document.getElementById('gameover-screen').classList.add('hidden');
+      document.getElementById('lobby-screen').classList.remove('hidden');
+    });
+
+    // --- 12. 브라우저 완비 시 구동개시 ---
+    window.onload = function() {
+      initThree();
+      updateAimUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
